@@ -2,14 +2,14 @@
   "name": "claude-model-router",
   "owner": { "name": "GiovanniAsantos" },
   "metadata": {
-    "description": "Automatic model routing for Claude Code: delegates each request to the cheapest Claude model that can do it well, with real token-savings reporting."
+    "description": "Full token-economy mode for Claude Code: routes each request to the cheapest model that can do it well, compresses output to terse prose, and reports real token savings."
   },
   "plugins": [
     {
       "name": "model-router",
       "source": "./plugins/model-router",
-      "description": "Routes requests to haiku/sonnet/opus by cost/complexity and reports real token savings from the session transcript.",
-      "version": "1.0.0"
+      "description": "Routes requests to haiku/sonnet/opus by cost/complexity, compresses output to terse caveman-style prose, and reports real token savings from the session transcript.",
+      "version": "1.1.0"
     }
   ]
 }

@@ -19,7 +19,16 @@ const TRIGGERS = [
   "% de economia",
   "economia de tokens",
   "model router stats",
+  "quanto gastei",
+  "custo da sessao",
+  "custo desta sessao",
 ];
+
+// Compression (caveman mode) has no measurable baseline — there's no
+// uncompressed copy of the same reply to diff against. This is a fixed,
+// clearly-labeled estimate from observed reduction ranges, never presented
+// as a real number.
+const COMPRESSION_ESTIMATE_PCT = "65-75%";
 
 function tierFromModel(model) {
   if (!model) return null;
@@ -106,7 +115,8 @@ async function main() {
     ``,
     `Custo real:     $${actual.toFixed(4)}`,
     `Baseline opus:  $${baseline.toFixed(4)}  (mesmos tokens, tudo em opus)`,
-    `Economia:       ${pct.toFixed(1)}%`,
+    `Economia (roteamento, real): ${pct.toFixed(1)}%`,
+    `Economia (compressao prosa, ESTIMADA, nao medida): ${COMPRESSION_ESTIMATE_PCT} de saida, se modo ativo`,
     ``,
     `Precos aproximados em PRICING no script — confira a tabela oficial antes de divulgar numeros.`,
   ].join("\n");

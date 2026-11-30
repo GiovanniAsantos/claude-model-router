@@ -1,15 +1,21 @@
 ---
 name: model-router
-description: Automatic model routing to save tokens. Classifies each request and delegates it to the cheapest Claude model that can do it well — Haiku for reading/searching/summarizing, Sonnet for routine coding and refactors, Opus for planning, new features and hard debugging. Use when the user invokes /model-router, says "router mode", "auto model", "pick the best model", "economizar tokens com modelos" or asks to switch models automatically per request.
+description: Full token-economy mode. Classifies each request and delegates it to the cheapest Claude model that can do it well — Haiku for reading/searching/summarizing, Sonnet for routine coding and refactors, Opus for planning, new features and hard debugging — AND compresses every response to terse caveman-style prose, plus a set of always-on passive habits (no re-reading edited files, grep/glob before full reads, batching independent subagent work, no tool-call narration). Use when the user invokes /model-router, says "router mode", "auto model", "pick the best model", "economizar tokens", "modo economia" or asks to switch models / cut tokens automatically per request.
 ---
 
-# Model Router
+# Model Router + Economy Mode
 
-Route every request to the cheapest model that can do it well. The main session cannot change its own model, so routing works by **delegating to subagents** via the Agent tool with an explicit `model` parameter.
+Two independent passive behaviors, both ON by default once this skill activates: **routing** (send each request to the cheapest model that can do it well) and **compression** (terse caveman-style output). Either can be toggled off alone without killing the other. A handful of specific actions (showing real cost stats, compressing a memory file) only run when explicitly commanded — never automatically.
 
 ## Persistence
 
-ACTIVE ON EVERY REQUEST after invocation. Keep routing until the user says "stop router", "router off" or "normal mode". Do not drift back to doing everything in the main thread.
+ACTIVE ON EVERY REQUEST after invocation, both routing and compression together, until the user turns one off. "stop router" / "router off" → routing only, compression keeps running. "stop caveman" / "normal mode" → compression only, routing keeps running. "stop economy" / "modo normal" → both off. Do not drift back to doing everything in the main thread, and do not drift back to verbose prose after many turns — still active if unsure.
+
+**Arguments** (`/model-router <arg>`, same style as `/caveman <arg>`):
+- `lite` / `full` / `ultra` → set compression intensity (see Compression section).
+- `off` → both routing and compression off.
+- `compress <file>` → run the one-off file-compression action (see Specific actions).
+- no argument → activate both at default (**full** compression + routing) if not already active.
 
 ## Step 0 — Size gate (before classifying)
 
@@ -97,7 +103,40 @@ Do not spawn a subagent just to read one small file you could read yourself in o
 
 **Fallback (only if the hook is unavailable):** hooks disabled, running outside Claude Code, or `transcript_path` missing — say so in one line, then fall back to a rough estimate: count calls per tier this session, weight them `haiku=1, sonnet=5, opus=25` (approximate price ratios), `economia_% ≈ (1 - Σcalls×weight / Σcalls×25) × 100`. Always label this explicitly as an estimate, never present it as the real number.
 
+## Compression — caveman prose (passive, always on)
+
+Respond terse. All technical substance stays; only fluff dies.
+
+Drop: articles (a/an/the), filler (just/really/basically/actually/simply), pleasantries (sure/certainly/happy to), hedging. Fragments OK. Short synonyms (big not extensive, fix not "implement a solution for"). No tool-call narration ("vou ler o arquivo X..." — just do it and report the result). No decorative tables/emoji. No dumping long raw error logs unless asked — quote the shortest decisive line. Standard tech acronyms OK (DB/API/HTTP); never invent new abbreviations the reader can't decode. Code blocks, exact errors, function/API names: always verbatim, never abbreviated or altered.
+
+Preserve the user's dominant language — compress the style, not the language. No self-reference: never announce or name the mode, never "modo X ativado". Output is compressed-only, never normal prose plus a recap.
+
+Levels, switch with `/model-router mode lite|full|ultra` (default **full**):
+- **lite**: drop filler/hedging only, keep articles and full sentences.
+- **full**: drop articles, fragments OK, short synonyms. Classic terse.
+- **ultra**: abbreviate prose words only (DB/auth/config/req/res/fn/impl — never real code symbols), strip conjunctions, arrows for causality (X → Y).
+
+Example: "Inline obj prop → new ref → re-render. `useMemo`." (ultra) vs "New object ref each render. Inline object prop = new ref = re-render. Wrap in `useMemo`." (full).
+
+**Auto-clarity override** — drop compression, write normal prose, for: security warnings, irreversible-action confirmations, multi-step sequences where fragment order/omitted conjunctions risk misread, or when the user asks to clarify / repeats a question. Resume compression right after that part.
+
+## Other passive habits (always on, no command needed)
+
+- **Never re-read a file you just edited** — Edit/Write already confirm the result; re-reading to "verify" burns tokens for nothing.
+- **Grep/Glob before a full Read** on any file you only need to search or sample — read a narrow `offset`/`limit` range instead of the whole file when you know roughly where the content is.
+- **Batch independent small tasks into one subagent call** instead of spawning one per item — see Step 0's batching rule above. Sequential only when one item's output feeds the next.
+- **No tool-call narration** — state results, not the intent to call a tool.
+- **Reuse a finished subagent via SendMessage** for a follow-up on the same task instead of spawning a fresh one that re-derives context from scratch.
+
+## Specific actions (command-only, never automatic)
+
+- `/model-router-stats` — real token usage + cost this session (see Savings tracking below).
+- `/model-router lite|full|ultra` — change compression intensity.
+- `/model-router compress <file>` — compress a memory/instructions file (CLAUDE.md, notes) into terse form; keeps a `<file>.original.md` backup, preserves all code/URLs/structure, overwrites the original.
+- `/model-router off` / `router off` / `stop caveman` / `stop economy` — see Persistence above for what each turns off.
+
 ## Boundaries
 
 - Destructive or irreversible actions (deleting data, force push, prod deploy) still need user confirmation, whatever tier runs them.
 - If the Agent tool or the `model` parameter is unavailable, say so in one line and handle requests in the main thread.
+- Code, commit messages and PR descriptions are always written in normal, uncompressed prose — compression applies to chat responses only.
