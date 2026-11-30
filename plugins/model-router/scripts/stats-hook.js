@@ -24,7 +24,7 @@ const TRIGGERS = [
   "custo desta sessao",
 ];
 
-// Compression (caveman mode) has no measurable baseline — there's no
+// Compression (lean-output mode) has no measurable baseline — there's no
 // uncompressed copy of the same reply to diff against. This is a fixed,
 // clearly-labeled estimate from observed reduction ranges, never presented
 // as a real number.

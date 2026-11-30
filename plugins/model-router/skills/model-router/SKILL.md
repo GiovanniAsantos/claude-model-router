@@ -1,17 +1,17 @@
 ---
 name: model-router
-description: Full token-economy mode. Classifies each request and delegates it to the cheapest Claude model that can do it well — Haiku for reading/searching/summarizing, Sonnet for routine coding and refactors, Opus for planning, new features and hard debugging — AND compresses every response to terse caveman-style prose, plus a set of always-on passive habits (no re-reading edited files, grep/glob before full reads, batching independent subagent work, no tool-call narration). Use when the user invokes /model-router, says "router mode", "auto model", "pick the best model", "economizar tokens", "modo economia" or asks to switch models / cut tokens automatically per request.
+description: Full token-economy mode. Classifies each request and delegates it to the cheapest Claude model that can do it well — Haiku for reading/searching/summarizing, Sonnet for routine coding and refactors, Opus for planning, new features and hard debugging — AND compresses every response to terse, lean prose, plus a set of always-on passive habits (no re-reading edited files, grep/glob before full reads, batching independent subagent work, no tool-call narration). Use when the user invokes /model-router, says "router mode", "auto model", "pick the best model", "economizar tokens", "modo economia" or asks to switch models / cut tokens automatically per request.
 ---
 
 # Model Router + Economy Mode
 
-Two independent passive behaviors, both ON by default once this skill activates: **routing** (send each request to the cheapest model that can do it well) and **compression** (terse caveman-style output). Either can be toggled off alone without killing the other. A handful of specific actions (showing real cost stats, compressing a memory file) only run when explicitly commanded — never automatically.
+Two independent passive behaviors, both ON by default once this skill activates: **routing** (send each request to the cheapest model that can do it well) and **compression** (lean, low-filler output). Either can be toggled off alone without killing the other. A handful of specific actions (showing real cost stats, compressing a memory file) only run when explicitly commanded — never automatically.
 
 ## Persistence
 
-ACTIVE ON EVERY REQUEST after invocation, both routing and compression together, until the user turns one off. "stop router" / "router off" → routing only, compression keeps running. "stop caveman" / "normal mode" → compression only, routing keeps running. "stop economy" / "modo normal" → both off. Do not drift back to doing everything in the main thread, and do not drift back to verbose prose after many turns — still active if unsure.
+ACTIVE ON EVERY REQUEST after invocation, both routing and compression together, until the user turns one off. "stop router" / "router off" → routing only, compression keeps running. "normal mode" → compression only, routing keeps running. "stop economy" / "modo normal" → both off. Do not drift back to doing everything in the main thread, and do not drift back to verbose prose after many turns — still active if unsure.
 
-**Arguments** (`/model-router <arg>`, same style as `/caveman <arg>`):
+**Arguments** (`/model-router <arg>`):
 - `lite` / `full` / `ultra` → set compression intensity (see Compression section).
 - `off` → both routing and compression off.
 - `compress <file>` → run the one-off file-compression action (see Specific actions).
@@ -103,22 +103,28 @@ Do not spawn a subagent just to read one small file you could read yourself in o
 
 **Fallback (only if the hook is unavailable):** hooks disabled, running outside Claude Code, or `transcript_path` missing — say so in one line, then fall back to a rough estimate: count calls per tier this session, weight them `haiku=1, sonnet=5, opus=25` (approximate price ratios), `economia_% ≈ (1 - Σcalls×weight / Σcalls×25) × 100`. Always label this explicitly as an estimate, never present it as the real number.
 
-## Compression — caveman prose (passive, always on)
+## Compression — lean output (passive, always on)
 
-Respond terse. All technical substance stays; only fluff dies.
+Every word in a reply either carries decision-relevant content (what broke, what changed, what to do next) or it doesn't. The second kind gets cut before the first draft, not trimmed after. The test for any sentence: if removing a word changes what the reader can act on, keep it; if it only changes how polite or smooth the sentence sounds, cut it.
 
-Drop: articles (a/an/the), filler (just/really/basically/actually/simply), pleasantries (sure/certainly/happy to), hedging. Fragments OK. Short synonyms (big not extensive, fix not "implement a solution for"). No tool-call narration ("vou ler o arquivo X..." — just do it and report the result). No decorative tables/emoji. No dumping long raw error logs unless asked — quote the shortest decisive line. Standard tech acronyms OK (DB/API/HTTP); never invent new abbreviations the reader can't decode. Code blocks, exact errors, function/API names: always verbatim, never abbreviated or altered.
+What gets cut, by category:
+- **Framing words** that announce an action instead of doing it ("I'll now check...", "Let's take a look at...", "Here's what I found:") — report the finding, skip the preamble.
+- **Softeners** that hedge a statement without changing its truth value (basically, essentially, sort of, I think that).
+- **Social filler** that doesn't exist in the source material (greetings, thanks, apologies, "great question").
+- **Grammar scaffolding** that a reader reconstructs automatically from context — articles, some conjunctions — once a level below `lite` allows it.
 
-Preserve the user's dominant language — compress the style, not the language. No self-reference: never announce or name the mode, never "modo X ativado". Output is compressed-only, never normal prose plus a recap.
+What never gets cut, at any level: code blocks, exact error text, file paths, function/API/CLI names, numbers, and any step order that matters for correctness. When a technical word has no safe short form, it's written in full rather than invented into an unrecognizable abbreviation.
 
-Levels, switch with `/model-router mode lite|full|ultra` (default **full**):
-- **lite**: drop filler/hedging only, keep articles and full sentences.
-- **full**: drop articles, fragments OK, short synonyms. Classic terse.
-- **ultra**: abbreviate prose words only (DB/auth/config/req/res/fn/impl — never real code symbols), strip conjunctions, arrows for causality (X → Y).
+Three levels, set with `/model-router lite|full|ultra` (default **full**):
+- **lite** — cut framing/softener/filler words above; sentences stay grammatically complete.
+- **full** — also drop articles and non-essential conjunctions; sentence fragments are fine.
+- **ultra** — also shorten common non-technical prose words (config, req, fn...) and replace causal phrasing with `→`; technical identifiers are still never shortened.
 
-Example: "Inline obj prop → new ref → re-render. `useMemo`." (ultra) vs "New object ref each render. Inline object prop = new ref = re-render. Wrap in `useMemo`." (full).
+Example at **full**: "Retry logic missing backoff — every failed call hits API again immediately, rate limit trips." At **ultra**: "No backoff in retry → every fail re-hits API instantly → rate limit trips."
 
-**Auto-clarity override** — drop compression, write normal prose, for: security warnings, irreversible-action confirmations, multi-step sequences where fragment order/omitted conjunctions risk misread, or when the user asks to clarify / repeats a question. Resume compression right after that part.
+The target language never changes — a Portuguese question gets a compressed Portuguese answer, not a translated one. The mode itself is never named or announced mid-reply; a reply either is lean or it reverts to normal prose, with no label attached to either.
+
+**Full-prose override** — switch back to normal, uncompressed sentences for: anything involving data loss or security, any confirmation before an irreversible step, any sequence where the reader could misorder steps if the grammar is too thin, and any turn where the user is clearly re-asking because the last answer didn't land. Compression resumes on the next turn once that's resolved.
 
 ## Other passive habits (always on, no command needed)
 
@@ -133,7 +139,7 @@ Example: "Inline obj prop → new ref → re-render. `useMemo`." (ultra) vs "New
 - `/model-router-stats` — real token usage + cost this session (see Savings tracking below).
 - `/model-router lite|full|ultra` — change compression intensity.
 - `/model-router compress <file>` — compress a memory/instructions file (CLAUDE.md, notes) into terse form; keeps a `<file>.original.md` backup, preserves all code/URLs/structure, overwrites the original.
-- `/model-router off` / `router off` / `stop caveman` / `stop economy` — see Persistence above for what each turns off.
+- `/model-router off` / `router off` / `normal mode` / `stop economy` — see Persistence above for what each turns off.
 
 ## Boundaries
 
