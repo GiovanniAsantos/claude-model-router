@@ -1,8 +1,16 @@
 #!/usr/bin/env node
 // UserPromptSubmit hook: real token-usage report for model-router.
 // Cheap on every turn (one substring check), only reads the transcript
-// when the trigger phrase matches. Blocks the prompt and shows the
-// report directly — the model is not involved in computing numbers.
+// when the trigger phrase matches.
+//
+// IMPORTANT (confirmed against ponytail-runtime.js's writeHookOutput and the
+// hookify plugin's rule_engine.py): in native Claude Code, a UserPromptSubmit
+// hook cannot block the turn or replace the user's message. It can only
+// inject extra context by writing plain text to stdout — that text is added
+// to the conversation ALONGSIDE the original prompt, which still reaches the
+// model unchanged. So this hook's job is to compute the real numbers and
+// hand them to the model as context; the model must relay them verbatim
+// (see SKILL.md "Savings tracking") instead of recomputing or estimating.
 
 // Preco por milhao de tokens (input/output), em USD. AJUSTAR conforme
 // tabela oficial: https://docs.claude.com/en/docs/about-claude/pricing
@@ -48,6 +56,15 @@ function readStdin() {
   });
 }
 
+function emit(context) {
+  // Native Claude Code: UserPromptSubmit reads plain stdout text as
+  // additionalContext directly. The hookSpecificOutput JSON wrapper is only
+  // required for SubagentStart (confirmed against ponytail-runtime.js) —
+  // using it here caused the context to be silently dropped.
+  process.stdout.write(context);
+  process.exit(0);
+}
+
 async function main() {
   const raw = await readStdin();
   let input;
@@ -66,8 +83,8 @@ async function main() {
   try {
     lines = fs.readFileSync(input.transcript_path, "utf8").trim().split("\n");
   } catch (e) {
-    console.log(JSON.stringify({ decision: "block", reason: `model-router-stats: nao consegui ler o transcript (${e.code || e.message}).` }));
-    process.exit(0);
+    emit(`[model-router-stats] nao consegui ler o transcript (${e.code || e.message}). Avise o usuario e nao invente numeros.`);
+    return;
   }
 
   // tier -> { in, out, calls }  (direct = main thread, routed = subagent/sidechain)
@@ -104,13 +121,13 @@ async function main() {
   }
 
   if (totalCalls === 0) {
-    console.log(JSON.stringify({ decision: "block", reason: "model-router-stats: nenhuma chamada com uso de tokens encontrada nesta sessao ainda." }));
-    process.exit(0);
+    emit("[model-router-stats] nenhuma chamada com uso de tokens encontrada nesta sessao ainda. Avise o usuario e nao invente numeros.");
+    return;
   }
 
   const pct = baseline > 0 ? (1 - actual / baseline) * 100 : 0;
-  const reason = [
-    `model-router — uso real desta sessao (lido do transcript, nao estimado):`,
+  const report = [
+    `[model-router-stats] relatorio REAL, lido agora do transcript desta sessao (nao estimado). Mostre estes numeros ao usuario tal como estao, sem recalcular ou arredondar diferente:`,
     ...rows,
     ``,
     `Custo real:     $${actual.toFixed(4)}`,
@@ -118,11 +135,10 @@ async function main() {
     `Economia (roteamento, real): ${pct.toFixed(1)}%`,
     `Economia (compressao prosa, ESTIMADA, nao medida): ${COMPRESSION_ESTIMATE_PCT} de saida, se modo ativo`,
     ``,
-    `Precos aproximados em PRICING no script — confira a tabela oficial antes de divulgar numeros.`,
+    `Precos aproximados (tabela PRICING do script) — avise o usuario para confirmar contra a tabela oficial antes de divulgar numeros publicamente.`,
   ].join("\n");
 
-  console.log(JSON.stringify({ decision: "block", reason }));
-  process.exit(0);
+  emit(report);
 }
 
 main();
